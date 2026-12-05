@@ -4,7 +4,7 @@
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)
 ![Typed](https://img.shields.io/badge/typing-mypy%20strict-informational)
 ![Dependencies](https://img.shields.io/badge/runtime%20dependencies-0-success)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 **Data-structure algorithms for enterprise developers, approached through a
 platform-architect lens, with SAP/ABAP as one worked example.**
@@ -211,4 +211,4 @@ assigns risk bands with `LOWER_BOUND`.
 
 ## License
 
-[MIT](LICENSE) © Subham Gupta
+[Apache License 2.0](LICENSE) © Subham Gupta
