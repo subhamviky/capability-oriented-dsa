@@ -74,7 +74,7 @@ the package. Keep the licence notice, record the version below, and do not
 import this module and the installed package in the same process (their
 classes and configuration registries would be distinct objects).
 
-SPDX-License-Identifier: MIT
+SPDX-License-Identifier: Apache-2.0
 """
 from __future__ import annotations
 '''
