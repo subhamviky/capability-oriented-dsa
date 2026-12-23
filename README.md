@@ -20,7 +20,11 @@ configuration, and one governed entry point.
 > bridge, not a replacement for `collections`, `bisect`, `heapq` or a graph
 > library, and it makes no performance claims.
 
-<!-- design-docs-link -->**Design documents:** [this repository's design documents, Markdown and PDF](#design-documents) · [every design document across the portfolio](https://github.com/subhamviky/subhamviky/blob/main/DESIGN_DOCUMENTS.md)<!-- /design-docs-link -->
+<!-- design-docs-link -->
+
+**Design documents:** [this repository's design documents, Markdown and PDF](#design-documents) · [every design document across the portfolio](https://github.com/subhamviky/subhamviky/blob/main/DESIGN_DOCUMENTS.md)
+
+<!-- /design-docs-link -->
 
 ## Start with a problem you already know
 
