@@ -1,7 +1,7 @@
 # Enterprise bridge
 
-How the capabilities in this package line up with problems enterprise and SAP
-developers already solve with ABAP internal tables, CDS hierarchies and
+How the capabilities in this package line up with problems enterprise
+developers already solve with sorted internal tables, hierarchy views and
 calculation sequences. Every Python example below is in
 [`examples/enterprise_bridge.py`](../examples/enterprise_bridge.py) and is
 executed by `tests/test_enterprise_bridge.py` against both editions, so the
@@ -9,16 +9,15 @@ output shown here is real.
 
 > **Scope.** The scenarios are generic enterprise shapes (scale tables,
 > dependent calculation items, location hierarchies). They are not claims
-> about how any SAP product implements them internally. The ABAP fragments are
-> illustrations of the construct being compared; they are not compiled
-> against a system.
+> about how any product implements them internally. The Java fragment is an
+> illustration of the construct being compared.
 
 ## Construct to capability
 
 | Enterprise construct | Capability here | What the governed layer adds |
 |---|---|---|
-| `READ TABLE … BINARY SEARCH` on a sorted table | `SEQUENCE / SEARCH / BINARY` | Checks the table really is sorted. ABAP gives undefined results on an unsorted table and says nothing. |
-| `READ TABLE … BINARY SEARCH` miss, then using `sy-tabix` | `SEQUENCE / SEARCH / LOWER_BOUND` | The insertion point is returned as data, with a `NOT_FOUND` status instead of a `sy-subrc` you must remember to test. |
+| Binary-search read on a sorted internal table | `SEQUENCE / SEARCH / BINARY` | Checks the table really is sorted. A plain binary-search read gives undefined results on an unsorted table and says nothing. |
+| Binary-search miss, then using the row index | `SEQUENCE / SEARCH / LOWER_BOUND` | The insertion point is returned as data, with a `NOT_FOUND` status instead of a return code you must remember to test. |
 | Scale or interval table (value falls in a band) | `LOWER_BOUND` over band upper limits | Same as above, plus a stable error code when the scale is mis-sorted. |
 | Items that must be calculated in dependency order | `GRAPH / QUERY / TOPOLOGICAL_SORT`, `HAS_CYCLE` | A cycle is a structured `FAILURE`, not an endless loop or a silently wrong order. |
 | Parent/child hierarchy (organisation, location, stage structure) | `TREE / QUERY / ANCESTORS`, `LOWEST_COMMON_ANCESTOR` | Iterative, safe on deep hierarchies; an unknown node id comes back as `NOT_FOUND`, not an exception. |
@@ -56,16 +55,17 @@ Two things to know:
   quantity is not exactly a limit, and still carries the insertion point. For a
   band lookup the insertion point is the answer. It is valid when it is less
   than `len(rows)`.
-- The ABAP equivalent reads the same way:
+- The Java equivalent reads the same way:
 
-```abap
-READ TABLE lt_scale ASSIGNING FIELD-SYMBOL(<ls_band>)
-     WITH KEY upper_limit = lv_qty BINARY SEARCH.
-" sy-subrc = 4: sy-tabix is the index of the first row with a greater key,
-" or lines( lt_scale ) + 1 if there is none (beyond the last band).
+```java
+int i = Collections.binarySearch(limits, qty);
+// a miss returns -(insertion point) - 1: the index of the first limit
+// greater than qty, or limits.size() if there is none (beyond the last band).
+int band = i >= 0 ? i : -i - 1;
 ```
 
-  ABAP indexes from 1 and Python from 0, so index `1` here is `sy-tabix = 2`.
+  Table-driven enterprise languages often index from 1, so index `1` here
+  would be row 2 there.
 
 ## 2. Calculation order: what can be computed first?
 
@@ -114,10 +114,10 @@ Read these before putting the pattern near a production system.
   and `idempotency_key` follow the E2A naming, but `tenant_id` isolates no data
   and idempotency records are process-local (see
   [architecture.md](architecture.md#request-scoped-identifiers)).
-- **Python only.** There is no ABAP or Java port. The tables above map
+- **Python only.** There is no port to another language. The tables above map
   concepts; they are not a translation.
-- **Not a replacement for the platform.** ABAP hashed and sorted tables,
-  database indexes and CDS hierarchy views are the right tools at data scale.
+- **Not a replacement for the platform.** Hashed and sorted internal tables,
+  database indexes and hierarchy views are the right tools at data scale.
   The value here is the contract around an algorithm (preconditions checked,
   misses as outcomes, stable codes), shown on problems small enough to read
   end to end.

@@ -7,11 +7,11 @@
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 **Data-structure algorithms for enterprise developers, approached through a
-platform-architect lens, with SAP/ABAP as one worked example.**
+platform-architect lens, with table-driven enterprise application languages as one worked example.**
 
 The algorithms here are classical; none of them is new. What this project
 offers is a way in. It was written from enterprise practice (large
-distributed systems, ABAP, platform design) rather than from competitive
+distributed systems, table-driven enterprise languages, platform design) rather than from competitive
 programming, and it keeps the vocabulary and contracts that enterprise
 developers already trust: sorted tables, keys, return codes, validations,
 configuration, and one governed entry point.
@@ -23,8 +23,8 @@ configuration, and one governed entry point.
 ## Start with a problem you already know
 
 You have a scale table of `(upper_limit, rate)` rows, sorted by limit, and
-you need the band a quantity falls in. In ABAP that is `READ TABLE … BINARY
-SEARCH`, then reading `sy-tabix` on a miss; in Java it is `Collections.binarySearch`,
+you need the band a quantity falls in. In a table-driven enterprise language that is a binary-search read on a
+sorted internal table, then reading the row index on a miss; in Java it is `Collections.binarySearch`,
 which returns `-(insertion point) - 1`; in Python, `bisect_left`. Here are the same steps in three
 layers, each one optional.
 
@@ -51,12 +51,12 @@ result = DSAFacade().execute(
     target=350,
     key=lambda row: row[0],
 )
-result.status  # Status.NOT_FOUND: 350 is not exactly a limit (like sy-subrc = 4)
-result.data  # 1: the insertion point, which is the band (like sy-tabix)
+result.status  # Status.NOT_FOUND: 350 is not exactly a limit (like a return code of 4)
+result.data  # 1: the insertion point, which is the band (like the row index after a miss)
 ```
 
-**3. The part ABAP never tells you about: what if the table is not sorted?**
-`BINARY SEARCH` on an unsorted table returns a wrong answer without warning.
+**3. The part a binary-search read never tells you about: what if the table is not sorted?**
+A binary-search read on an unsorted table returns a wrong answer without warning.
 The governed call checks the precondition and says so:
 
 ```python
@@ -80,7 +80,7 @@ discipline sits around it instead of inside it.
 
 | If you want to… | Read |
 |---|---|
-| Map enterprise constructs, and ABAP/RAP terms, to computer science terms and this package | [docs/vocabulary.md](docs/vocabulary.md) |
+| Map enterprise constructs and enterprise application platform terms to computer science terms and this package | [docs/vocabulary.md](docs/vocabulary.md) |
 | See three enterprise-shaped problems solved end to end (scale lookup, calculation order, hierarchy scope) | [docs/enterprise-bridge.md](docs/enterprise-bridge.md) and [examples/enterprise_bridge.py](examples/enterprise_bridge.py) |
 | Understand the layers, lifecycle and result semantics | [docs/architecture.md](docs/architecture.md) |
 | Look up a configuration key | [docs/configuration.md](docs/configuration.md) |
@@ -169,7 +169,7 @@ State is in memory. The optional `correlation_id`, `tenant_id` and
 classes use, but `tenant_id` isolates no data and idempotency records are
 process-local and protect sequential retries only (concurrent same-key calls can
 both apply), so there is no durable exactly-once delivery, no persistence and
-no audit trail. There is no ABAP or Java port. See the closing section of
+no audit trail. There is no port to another language. See the closing section of
 [docs/enterprise-bridge.md](docs/enterprise-bridge.md) before applying the
 pattern near a production system.
 
@@ -184,7 +184,7 @@ pattern near a production system.
 
 | Document | Purpose |
 |---|---|
-| [docs/vocabulary.md](docs/vocabulary.md) | Enterprise constructs mapped to computer science terms and to this package, with ABAP/RAP in detail |
+| [docs/vocabulary.md](docs/vocabulary.md) | Enterprise constructs mapped to computer science terms and to this package, with enterprise application platform terms in detail |
 | [docs/enterprise-bridge.md](docs/enterprise-bridge.md) | Construct-to-capability table and three worked examples |
 | [docs/interview-patterns.md](docs/interview-patterns.md) | Core versus derived concepts, common problems mapped to operations, and what is not covered |
 | [docs/architecture.md](docs/architecture.md) | Layers, lifecycle, result semantics, capability matrix, extension guide |
