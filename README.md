@@ -20,6 +20,8 @@ configuration, and one governed entry point.
 > bridge, not a replacement for `collections`, `bisect`, `heapq` or a graph
 > library, and it makes no performance claims.
 
+<!-- design-docs-link -->**Design documents:** [this repository's design documents, Markdown and PDF](#design-documents) · [every design document across the portfolio](https://github.com/subhamviky/subhamviky/blob/main/DESIGN_DOCUMENTS.md)<!-- /design-docs-link -->
+
 ## Start with a problem you already know
 
 You have a scale table of `(upper_limit, rate)` rows, sorted by limit, and
@@ -212,3 +214,18 @@ assigns risk bands with `LOWER_BOUND`.
 ## License
 
 [Apache License 2.0](LICENSE) © Subham Gupta
+
+<!-- design-docs:begin -->
+## Design documents
+
+Each design document is Markdown here, with a PDF copy to view or download where one exists.
+
+| Document | Read | PDF |
+|---|---|---|
+| Architecture: layers, lifecycle and results | [Markdown](docs/architecture.md) | — |
+| Enterprise bridge: three worked problems | [Markdown](docs/enterprise-bridge.md) | — |
+| Vocabulary: enterprise terms to computer science terms | [Markdown](docs/vocabulary.md) | — |
+| **Records:** Architecture decision records | [Folder](docs/adr/) | — |
+
+Every design document across the portfolio, in one table: [design document index](https://github.com/subhamviky/subhamviky/blob/main/DESIGN_DOCUMENTS.md).
+<!-- design-docs:end -->
