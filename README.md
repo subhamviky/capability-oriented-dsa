@@ -20,6 +20,12 @@ configuration, and one governed entry point.
 > bridge, not a replacement for `collections`, `bisect`, `heapq` or a graph
 > library, and it makes no performance claims.
 
+<!-- e2a-docs-link -->
+
+**Related documentation:** services built with the E2A family use these algorithms. [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Build a service (AI-DLC, P0, G2C, A2C)](https://subhamviky.github.io/e2a-docs/build/)
+
+<!-- /e2a-docs-link -->
+
 <!-- design-docs-link -->
 
 **Design documents:** [this repository's design documents, Markdown and PDF](#design-documents) · [every design document across the portfolio](https://github.com/subhamviky/subhamviky/blob/main/DESIGN_DOCUMENTS.md)
