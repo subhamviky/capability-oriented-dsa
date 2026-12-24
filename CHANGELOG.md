@@ -6,6 +6,22 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-24
+
+### Fixed
+
+- `SUBSET_SUM` without a `scale` no longer cuts float amounts to whole numbers and so no longer reports a match that does not add up. It accepts `int` and whole `Decimal` values; anything else, in the values or the target, is `INVALID_INPUT` (#10).
+- A heap `PUSH` or `POP` whose comparison fails, and a union-find `ADD_ALL` or `GROUP_BY_KEYS` whose key function or hash fails, leave the state unchanged. A failed `POP` no longer loses the top item (#11).
+- `DFS` with `maximum_depth` returns every vertex within the limit, as `BFS` does. The order without a depth limit is unchanged (#12).
+- `ALL_SIMPLE_PATHS`, `PREFIX`, `BFS` and `DFS` set `complete=False`, `metadata["truncated"]` and a `TRUNCATED` warning exactly when `maximum_paths` or `maximum_results` left results out; a count equal to the bound is complete (#13).
+- A keyed mutation that ends in `NOT_FOUND` is recorded, as documented, so a repeat is replayed and cannot change the state later (#14).
+
+### Changed
+
+- An unknown vertex or start node in a path search or traversal follows `missing_key_policy`, as ADR 0003 says: `NOT_FOUND` by default, `NotFoundError` with `"raise"`. It was `INVALID_INPUT`. Direct callers that catch `InvalidInputError` keep working (#15).
+- `SUBSET_SUM` refuses whole floats such as `5.0` and text without a `scale`; pass `scale=0` to keep using them (#10).
+- `maximum_results=0` on a governed `BFS` or `DFS` returns no nodes (`NOT_FOUND`, `complete=False`); it returned the start node (#13).
+
 ## [0.3.0] - 2026-11-12
 
 Wave C, design note C-03: what the reconciliation engine needed.

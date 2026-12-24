@@ -29,7 +29,7 @@ from itertools import pairwise, starmap
 from types import MappingProxyType
 from typing import Any, ClassVar, Generic, Protocol, TypeVar, cast, runtime_checkable
 
-__version__ = '0.3.0'
+__version__ = '0.3.1'
 
 
 # ============================================================================

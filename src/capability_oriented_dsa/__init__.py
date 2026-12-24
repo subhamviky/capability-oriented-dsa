@@ -112,7 +112,7 @@ from .validation.validators import (
     validator_for,
 )
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 __all__ = [
     # errors
