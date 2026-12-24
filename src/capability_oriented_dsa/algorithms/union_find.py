@@ -55,8 +55,12 @@ class UnionFindAlgorithms:
 
     @staticmethod
     def add_all(state: UnionFindState, elements: Any) -> int:
-        """Add every element as its own set; returns how many were new (v0.3, S-4)."""
-        return sum(1 for e in elements if UnionFindAlgorithms.make_set(state, e))
+        """Add every element as its own set; returns how many were new (v0.3, S-4).
+        All elements are read and hashed before the first write."""
+        new = dict.fromkeys(e for e in elements if e not in state.parent)
+        for e in new:
+            UnionFindAlgorithms.make_set(state, e)
+        return len(new)
 
     @staticmethod
     def group_by_keys(
@@ -64,19 +68,22 @@ class UnionFindAlgorithms:
     ) -> list[list[Any]]:
         """Connect elements that share ANY key (keys(e) returns several), in O(n * k) with a
         key index instead of comparing every pair; return the groups, each in input order,
-        ordered by their first element (v0.3, S-4)."""
-        ident = element_id or (lambda e: e)
+        ordered by their first element (v0.3, S-4). ``keys`` and ``element_id`` run, and their
+        results are hashed, before the first write."""
         items = list(elements)
+        ids = items if element_id is None else [element_id(e) for e in items]
         first_with: dict[Any, Any] = {}
-        for e in items:
-            eid = ident(e)
-            UnionFindAlgorithms.make_set(state, eid)
+        links: list[tuple[Any, Any]] = []
+        for e, eid in zip(items, ids, strict=True):
             for key in keys(e):
                 if key in first_with:
-                    UnionFindAlgorithms.union(state, first_with[key], eid)
+                    links.append((first_with[key], eid))
                 else:
                     first_with[key] = eid
+        UnionFindAlgorithms.add_all(state, ids)  # hashes every id before it writes
+        for left, right in links:
+            UnionFindAlgorithms.union(state, left, right)
         groups: dict[Any, list[Any]] = {}
-        for e in items:
-            groups.setdefault(UnionFindAlgorithms.find(state, ident(e)), []).append(e)
+        for e, eid in zip(items, ids, strict=True):
+            groups.setdefault(UnionFindAlgorithms.find(state, eid), []).append(e)
         return list(groups.values())
