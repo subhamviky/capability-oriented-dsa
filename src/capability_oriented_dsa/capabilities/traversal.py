@@ -44,14 +44,22 @@ class TraversalService(BaseDSACapability):
         if start is None:
             context.found = False
             return []
-        return kernel(
-            adapter,
-            start,
-            track_visited=track,
-            maximum_depth=depth,
-            maximum_results=limit,
-            metrics=self._metrics(context, args),
+        nodes = self._bounded(
+            context,
+            args,
+            "maximum_results",
+            lambda bound: kernel(
+                adapter,
+                start,
+                track_visited=track,
+                maximum_depth=depth,
+                maximum_results=bound,
+                metrics=self._metrics(context, args),
+            ),
         )
+        if not nodes:
+            context.found = False
+        return nodes
 
     @operation(describe("BFS", capability, {"TREE", "GRAPH"}, "O(V+E)", "O(V)"))
     def _bfs(self, context: DSAExecutionContext, args: Mapping[str, Any]) -> list[Any]:

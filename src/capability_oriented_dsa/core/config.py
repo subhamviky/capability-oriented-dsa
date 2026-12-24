@@ -172,7 +172,7 @@ DSA_CONFIG: dict[str, ConfigKey] = {
             "result",
             _to_str,
             "Mutation",
-            "lookups and deletes",
+            "lookups, deletes, PATH, TRAVERSAL",
             "'result' returns NOT_FOUND; 'raise' treats a missing key as a failure.",
             choices={"result", "raise"},
         ),
@@ -208,7 +208,7 @@ DSA_CONFIG: dict[str, ConfigKey] = {
             _to_int,
             "Traversal",
             "TRAVERSAL, autocomplete",
-            "Stop after emitting this many results; -1 means unbounded.",
+            "Return at most this many results and flag the result truncated; -1 means unbounded.",
         ),
         _ck(
             "maximum_paths",
@@ -216,7 +216,8 @@ DSA_CONFIG: dict[str, ConfigKey] = {
             _to_int,
             "Path",
             "PATH ALL_SIMPLE_PATHS",
-            "Upper bound on enumerated paths; enumeration is exponential in the worst case.",
+            "Return at most this many paths and flag the result truncated; "
+            "enumeration is exponential in the worst case.",
         ),
         _ck(
             "capacity",

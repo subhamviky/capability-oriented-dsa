@@ -27,7 +27,7 @@ IdempotencyScope = tuple[str | None, str]
 
 @dataclass(frozen=True, slots=True)
 class IdempotencyRecord:
-    """What a first successful call left behind."""
+    """What a first call that succeeded, or found nothing, left behind."""
 
     fingerprint: str
     #: Held so a repeat is only honoured against the very same state object.

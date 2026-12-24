@@ -211,6 +211,83 @@ def test_depth_limited_dfs_reaches_what_bfs_reaches(dsa: ModuleType) -> None:
         assert dfs == dsa.TraversalAlgorithms.dfs(adapter, "0")
 
 
+# -- DSA-004: complete is False exactly when more results exist
+def _bounded_calls(dsa: ModuleType) -> list[tuple[tuple[str, str, str], Any, dict[str, Any], str, int]]:
+    diamond = build_graph(
+        dsa, [("A", m, 1) for m in "BCE"] + [(m, "D", 1) for m in "BCE"]
+    )  # three paths from A to D, five vertices
+    trie = dsa.TrieState()
+    for word in ("aa", "ab", "ac", "b"):
+        dsa.TrieAlgorithms.insert(trie, word)
+    ends = {"source": "A", "target": "D"}
+    return [
+        (("GRAPH", "PATH", "ALL_SIMPLE_PATHS"), diamond, ends, "maximum_paths", 3),
+        (("TRIE", "SEARCH", "PREFIX"), trie, {"prefix": "a"}, "maximum_results", 3),
+        (("GRAPH", "TRAVERSAL", "BFS"), diamond, {"start": "A"}, "maximum_results", 5),
+        (("GRAPH", "TRAVERSAL", "DFS"), diamond, {"start": "A"}, "maximum_results", 5),
+    ]
+
+
+@pytest.mark.parametrize("case", range(4), ids=["ALL_SIMPLE_PATHS", "PREFIX", "BFS", "DFS"])
+def test_a_bounded_list_is_complete_only_when_nothing_was_left_out(
+    facade: Any, dsa: ModuleType, case: int
+) -> None:
+    operation, state, inputs, bound, total = _bounded_calls(dsa)[case]
+    everything = run(facade, *operation, state, **inputs, **{bound: -1})
+    assert len(everything.data) == total and everything.complete is True
+    for limit in range(total + 2):
+        result = run(facade, *operation, state, **inputs, **{bound: limit})
+        assert result.data == everything.data[:limit]
+        assert result.complete is (limit >= total)
+        assert bool(result.metadata.get("truncated")) is (limit < total)
+        assert [m.code for m in result.messages] == (["TRUNCATED"] if limit < total else [])
+        assert result.status is (dsa.Status.SUCCESS if limit else dsa.Status.NOT_FOUND)
+
+
+def test_default_path_bound_is_reported(facade: Any, dsa: ModuleType) -> None:
+    middle = [f"m{n}" for n in range(1001)]
+    state = build_graph(dsa, [("A", m, 1) for m in middle] + [(m, "Z", 1) for m in middle])
+    result = run(facade, "GRAPH", "PATH", "ALL_SIMPLE_PATHS", state, source="A", target="Z")
+    assert len(result.data) == 1000 and result.complete is False
+
+
+# -- DSA-005: a keyed change that found nothing is recorded
+def test_not_found_is_recorded_and_replayed(dsa: ModuleType) -> None:
+    store = dsa.InMemoryIdempotencyStore()
+    facade = dsa.DSAFacade(idempotency_store=store)
+    state = dsa.LinkedListState()
+
+    def delete() -> Any:
+        return run(facade, "LINKED_LIST", "MUTATION", "DELETE", state, node_id="n1", idempotency_key="k9")
+
+    first = delete()
+    assert first.status is dsa.Status.NOT_FOUND and len(store) == 1
+    dsa.LinkedListRepository().append(state, 1, "n1")
+    before = copy.deepcopy(state)
+    second = delete()
+    assert second.status is dsa.Status.NOT_FOUND and second.metadata["replayed"] is True
+    assert state == before
+
+
+@pytest.mark.parametrize("validation_mode", ["raise", "result"])
+def test_a_missing_key_treated_as_failure_is_not_recorded(dsa: ModuleType, validation_mode: str) -> None:
+    store = dsa.InMemoryIdempotencyStore()
+    call = {
+        "node_id": "n1",
+        "idempotency_key": "k9",
+        "missing_key_policy": "raise",
+        "validation_mode": validation_mode,
+    }
+    facade = dsa.DSAFacade(idempotency_store=store)
+    if validation_mode == "raise":
+        with pytest.raises(dsa.NotFoundError):
+            run(facade, "LINKED_LIST", "MUTATION", "DELETE", dsa.LinkedListState(), **call)
+    else:
+        result = run(facade, "LINKED_LIST", "MUTATION", "DELETE", dsa.LinkedListState(), **call)
+        assert result.status is dsa.Status.FAILURE
+    assert len(store) == 0
+
+
 # -- DSA-006: an unknown vertex is a missing reference (ADR 0003)
 @pytest.mark.parametrize(
     ("capability", "operation", "inputs"),

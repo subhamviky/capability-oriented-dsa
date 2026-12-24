@@ -119,8 +119,11 @@ class SearchService(BaseDSACapability):
         requires=("prefix",),
     )
     def _trie_prefix(self, context: DSAExecutionContext, args: Mapping[str, Any]) -> list[str]:
-        words = TrieAlgorithms.autocomplete(
-            context.state, args["prefix"], self._setting(context, "maximum_results", args)
+        words = self._bounded(
+            context,
+            args,
+            "maximum_results",
+            lambda limit: TrieAlgorithms.autocomplete(context.state, args["prefix"], limit),
         )
         context.found = bool(words)
         return words

@@ -262,7 +262,7 @@ DSA_CONFIG: dict[str, ConfigKey] = {
             "result",
             _to_str,
             "Mutation",
-            "lookups and deletes",
+            "lookups, deletes, PATH, TRAVERSAL",
             "'result' returns NOT_FOUND; 'raise' treats a missing key as a failure.",
             choices={"result", "raise"},
         ),
@@ -298,7 +298,7 @@ DSA_CONFIG: dict[str, ConfigKey] = {
             _to_int,
             "Traversal",
             "TRAVERSAL, autocomplete",
-            "Stop after emitting this many results; -1 means unbounded.",
+            "Return at most this many results and flag the result truncated; -1 means unbounded.",
         ),
         _ck(
             "maximum_paths",
@@ -306,7 +306,8 @@ DSA_CONFIG: dict[str, ConfigKey] = {
             _to_int,
             "Path",
             "PATH ALL_SIMPLE_PATHS",
-            "Upper bound on enumerated paths; enumeration is exponential in the worst case.",
+            "Return at most this many paths and flag the result truncated; "
+            "enumeration is exponential in the worst case.",
         ),
         _ck(
             "capacity",
@@ -588,7 +589,7 @@ IdempotencyScope = tuple[str | None, str]
 
 @dataclass(frozen=True, slots=True)
 class IdempotencyRecord:
-    """What a first successful call left behind."""
+    """What a first call that succeeded, or found nothing, left behind."""
 
     fingerprint: str
     #: Held so a repeat is only honoured against the very same state object.
@@ -3319,6 +3320,7 @@ class BaseDSACapability:
         )
         started = MetricsUtility.start_timer()
         snapshot: Any = None
+        plan: _IdempotencyPlan | None = None
         try:
             spec = self.__resolve_operation(context)
             context.metadata["algorithm"] = {
@@ -3346,18 +3348,16 @@ class BaseDSACapability:
             if spec.descriptor.returns_internal_reference and self._setting(context, "copy_on_read", kwargs):
                 data = CopyUtility.snapshot(data)
             result = self._build_success_result(context, data, **kwargs)
-            if plan is not None:
-                plan.store.put(
-                    plan.scope,
-                    IdempotencyRecord(plan.fingerprint, context.state, result),
-                    max_entries=plan.max_entries,
-                )
+            self.__record(context, plan, result)
             return result
         except Exception as exc:
             if snapshot is not None:
                 CopyUtility.restore(context.state, snapshot)
                 context.warn("ROLLED_BACK", "state restored to its pre-operation snapshot")
-            return self._build_failure_result(context, exc, **kwargs)
+            result = self._build_failure_result(context, exc, **kwargs)
+            if result.status is Status.NOT_FOUND:
+                self.__record(context, plan, result)
+            return result
         finally:
             MetricsUtility.stop_timer(context.metrics, started)
 
@@ -3412,6 +3412,23 @@ class BaseDSACapability:
             return resolve_config(key, context.config, kwargs)
         except ConfigurationError:
             return resolve_config(key)
+
+    def _bounded(
+        self,
+        context: DSAExecutionContext,
+        kwargs: Mapping[str, Any],
+        key: str,
+        fetch: Callable[[int], list[Any]],
+    ) -> list[Any]:
+        """At most ``key`` results of ``fetch(limit)``. One more is asked for, so the result is
+        marked truncated exactly when something was left out."""
+        limit: int = self._setting(context, key, kwargs)
+        results = fetch(limit + 1 if limit >= 0 else limit)
+        if 0 <= limit < len(results):
+            del results[limit:]
+            context.metadata["truncated"] = True
+            context.warn("TRUNCATED", f"stopped at {key}={limit}; more results exist")
+        return results
 
     def _metrics(self, context: DSAExecutionContext, kwargs: Mapping[str, Any]) -> MetricsState | None:
         """The context metrics, or None (kernel uses a throwaway) when tracking is off."""
@@ -3499,6 +3516,17 @@ class BaseDSACapability:
         return _IdempotencyPlan(
             store, (context.tenant_id, context.idempotency_key), "|".join(parts), max_entries
         )
+
+    @staticmethod
+    def __record(
+        context: DSAExecutionContext, plan: _IdempotencyPlan | None, result: OperationResult[Any]
+    ) -> None:
+        if plan is not None:
+            plan.store.put(
+                plan.scope,
+                IdempotencyRecord(plan.fingerprint, context.state, result),
+                max_entries=plan.max_entries,
+            )
 
     @staticmethod
     def __replay(
@@ -3636,8 +3664,11 @@ class SearchService(BaseDSACapability):
         requires=("prefix",),
     )
     def _trie_prefix(self, context: DSAExecutionContext, args: Mapping[str, Any]) -> list[str]:
-        words = TrieAlgorithms.autocomplete(
-            context.state, args["prefix"], self._setting(context, "maximum_results", args)
+        words = self._bounded(
+            context,
+            args,
+            "maximum_results",
+            lambda limit: TrieAlgorithms.autocomplete(context.state, args["prefix"], limit),
         )
         context.found = bool(words)
         return words
@@ -3738,14 +3769,22 @@ class TraversalService(BaseDSACapability):
         if start is None:
             context.found = False
             return []
-        return kernel(
-            adapter,
-            start,
-            track_visited=track,
-            maximum_depth=depth,
-            maximum_results=limit,
-            metrics=self._metrics(context, args),
+        nodes = self._bounded(
+            context,
+            args,
+            "maximum_results",
+            lambda bound: kernel(
+                adapter,
+                start,
+                track_visited=track,
+                maximum_depth=depth,
+                maximum_results=bound,
+                metrics=self._metrics(context, args),
+            ),
         )
+        if not nodes:
+            context.found = False
+        return nodes
 
     @operation(describe("BFS", capability, {"TREE", "GRAPH"}, "O(V+E)", "O(V)"))
     def _bfs(self, context: DSAExecutionContext, args: Mapping[str, Any]) -> list[Any]:
@@ -3814,12 +3853,14 @@ class PathService(BaseDSACapability):
         requires=ENDPOINTS,
     )
     def _all_simple_paths(self, context: DSAExecutionContext, args: Mapping[str, Any]) -> list[list[str]]:
-        bound = self._setting(context, "maximum_paths", args)
-        paths = GraphAlgorithms.all_simple_paths(
-            context.state, args["source"], args["target"], maximum_paths=bound
+        paths = self._bounded(
+            context,
+            args,
+            "maximum_paths",
+            lambda limit: GraphAlgorithms.all_simple_paths(
+                context.state, args["source"], args["target"], maximum_paths=limit
+            ),
         )
-        if 0 <= bound <= len(paths):
-            context.warn("TRUNCATED", f"stopped after maximum_paths={bound}")
         context.found = bool(paths)
         return paths
 

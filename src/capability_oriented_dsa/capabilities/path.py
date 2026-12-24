@@ -65,11 +65,13 @@ class PathService(BaseDSACapability):
         requires=ENDPOINTS,
     )
     def _all_simple_paths(self, context: DSAExecutionContext, args: Mapping[str, Any]) -> list[list[str]]:
-        bound = self._setting(context, "maximum_paths", args)
-        paths = GraphAlgorithms.all_simple_paths(
-            context.state, args["source"], args["target"], maximum_paths=bound
+        paths = self._bounded(
+            context,
+            args,
+            "maximum_paths",
+            lambda limit: GraphAlgorithms.all_simple_paths(
+                context.state, args["source"], args["target"], maximum_paths=limit
+            ),
         )
-        if 0 <= bound <= len(paths):
-            context.warn("TRUNCATED", f"stopped after maximum_paths={bound}")
         context.found = bool(paths)
         return paths
