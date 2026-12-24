@@ -2970,11 +2970,17 @@ class DynamicProgrammingAlgorithms:
 
 
 def scaled_integers(values: Sequence[Any], scale: int | None) -> list[int]:
-    """Integers from ints, or from Decimals with a declared scale (v0.3, S-5). A value with
-    more fraction digits than the scale is refused, never rounded."""
+    """Integers from ints and whole Decimals, or from amounts with a declared scale (v0.3, S-5).
+    Without a scale any other type is refused, floats included; with one, a value with more
+    fraction digits than the scale is refused. Nothing is ever rounded."""
     if scale is None:
-        if any(isinstance(v, Decimal) and v != v.to_integral_value() for v in values):
-            raise InvalidInputError("Decimal values need a scale (for example scale=2 for money)")
+        for v in values:
+            whole = isinstance(v, Decimal) and v.is_finite() and v == v.to_integral_value()
+            if not (isinstance(v, int) or whole):
+                raise InvalidInputError(
+                    f"{v!r} is not an int or a whole Decimal; other amounts need a scale "
+                    "(for example scale=2 for money)"
+                )
         return [int(v) for v in values]
     if scale < 0:
         raise InvalidInputError("scale must be >= 0")
@@ -4360,7 +4366,9 @@ class OptimizationService(BaseDSACapability):
             "SEQUENCE",
             "O(2^n) worst case, pruned by sum bounds",
             "O(n^2)",
-            preconditions=("values and target non-negative; Decimal values need `scale`",),
+            preconditions=(
+                "values and target non-negative ints or whole Decimals; other amounts need `scale`",
+            ),
             postconditions=(
                 "indices of the smallest subset (ties: lowest indices) adding up exactly to `target`, "
                 "each element used at most once; NOT_FOUND when none exists; complete=False when "
