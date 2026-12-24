@@ -1775,7 +1775,7 @@ class TraversalAlgorithms:
         governed TraversalService enforces that.
         """
         if not adapter.contains(start):
-            raise InvalidInputError(f"unknown start node: {start}")
+            raise NotFoundError(f"unknown start node: {start}")
         m = metrics or MetricsState()
         result: list[K] = []
         queue: deque[tuple[K, int]] = deque([(start, 0)])
@@ -1808,29 +1808,39 @@ class TraversalAlgorithms:
         maximum_results: int = -1,
         metrics: MetricsState | None = None,
     ) -> list[K]:
-        """Iterative pre-order depth-first walk; neighbours visited in adapter order."""
+        """Iterative pre-order depth-first walk; neighbours visited in adapter order.
+
+        With ``maximum_depth`` a node first met on a long path is expanded again, but not
+        output again, when a shorter path reaches it; its neighbours may be within the
+        limit only that way.
+        """
         if not adapter.contains(start):
-            raise InvalidInputError(f"unknown start node: {start}")
+            raise NotFoundError(f"unknown start node: {start}")
         m = metrics or MetricsState()
         result: list[K] = []
         stack: list[tuple[K, int]] = [(start, 0)]
-        visited: set[K] = set()
+        expanded: dict[K, int] = {}  # visited nodes, with the smallest depth of expansion
+
+        def settled(node: K, depth: int) -> bool:
+            return node in expanded and (maximum_depth < 0 or expanded[node] <= depth)
+
         while stack:
             node, depth = stack.pop()
             m.stack_operations += 1
-            if track_visited and node in visited:
+            if track_visited and settled(node, depth):
                 continue
+            if node not in expanded:
+                result.append(node)
+                m.nodes_visited += 1
+                if 0 <= maximum_results <= len(result):
+                    break
             if track_visited:
-                visited.add(node)
-            result.append(node)
-            m.nodes_visited += 1
-            if 0 <= maximum_results <= len(result):
-                break
+                expanded[node] = depth
             if 0 <= maximum_depth <= depth:
                 continue
             for neighbour in reversed(list(adapter.neighbours(node))):
                 m.edges_examined += 1
-                if not track_visited or neighbour not in visited:
+                if not track_visited or not settled(neighbour, depth + 1):
                     stack.append((neighbour, depth + 1))
                     m.stack_operations += 1
         return result
@@ -2437,7 +2447,7 @@ class GraphAlgorithms:
     def _require_vertices(state: GraphState[Any], *vertices: str) -> None:
         missing = [v for v in vertices if v not in state.values]
         if missing:
-            raise InvalidInputError(f"unknown vertices: {missing}")
+            raise NotFoundError(f"unknown vertices: {missing}")
 
     @staticmethod
     def shortest_unweighted_path(state: GraphState[Any], source: str, target: str) -> list[str]:

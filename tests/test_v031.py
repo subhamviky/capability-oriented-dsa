@@ -189,3 +189,45 @@ def test_group_by_keys_that_fails_connects_nothing(
     )
     assert result.status is dsa.Status.FAILURE
     assert state == before
+
+
+# -- DSA-003: a depth limit does not hide vertices behind a longer first path
+def test_depth_limited_dfs_reaches_what_bfs_reaches(dsa: ModuleType) -> None:
+    shortcut = build_graph(dsa, [("A", "B", 1), ("B", "C", 1), ("A", "C", 1), ("C", "D", 1)])
+    walk = dsa.TraversalAlgorithms.dfs(dsa.GraphAdapter(shortcut), "A", maximum_depth=2)
+    assert walk == ["A", "B", "C", "D"]
+    rng = random.Random(3)
+    for _ in range(1000):
+        names = [str(n) for n in range(rng.randrange(2, 9))]
+        edges = [(a, b, 1.0) for a in names for b in names if a != b and rng.random() < 0.3]
+        state = build_graph(dsa, edges, directed=rng.random() < 0.5, vertices="".join(names))
+        adapter = dsa.GraphAdapter(state)
+        for depth in range(len(names) + 1):
+            bfs = dsa.TraversalAlgorithms.bfs(adapter, "0", maximum_depth=depth)
+            dfs = dsa.TraversalAlgorithms.dfs(adapter, "0", maximum_depth=depth)
+            assert len(dfs) == len(set(dfs))
+            assert set(dfs) == set(bfs)
+        # a limit no path can reach gives the same order as no limit
+        assert dfs == dsa.TraversalAlgorithms.dfs(adapter, "0")
+
+
+# -- DSA-006: an unknown vertex is a missing reference (ADR 0003)
+@pytest.mark.parametrize(
+    ("capability", "operation", "inputs"),
+    [
+        ("PATH", "SHORTEST_UNWEIGHTED", {"source": "A", "target": "ZZ"}),
+        ("PATH", "DIJKSTRA", {"source": "A", "target": "ZZ"}),
+        ("PATH", "ALL_SIMPLE_PATHS", {"source": "ZZ", "target": "A"}),
+        ("TRAVERSAL", "BFS", {"start": "ZZ"}),
+        ("TRAVERSAL", "DFS", {"start": "ZZ"}),
+    ],
+)
+def test_unknown_vertex_follows_missing_key_policy(
+    facade: Any, dsa: ModuleType, capability: str, operation: str, inputs: dict[str, str]
+) -> None:
+    state = build_graph(dsa, [], vertices="A")
+    result = run(facade, "GRAPH", capability, operation, state, **inputs)
+    assert result.status is dsa.Status.NOT_FOUND and result.found is False
+    assert result.messages[0].code == "NOT_FOUND" and "ZZ" in result.messages[0].text
+    with pytest.raises(dsa.NotFoundError, match="ZZ"):
+        run(facade, "GRAPH", capability, operation, state, missing_key_policy="raise", **inputs)

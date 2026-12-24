@@ -6,7 +6,12 @@ import heapq
 from collections import deque
 from typing import Any
 
-from ..core.errors import AlgorithmPreconditionError, InvalidInputError, InvariantViolationError
+from ..core.errors import (
+    AlgorithmPreconditionError,
+    InvalidInputError,
+    InvariantViolationError,
+    NotFoundError,
+)
 from ..core.utilities import PathUtility
 from ..structures.adapters import GraphAdapter
 from ..structures.states import GraphState
@@ -19,7 +24,7 @@ class GraphAlgorithms:
     def _require_vertices(state: GraphState[Any], *vertices: str) -> None:
         missing = [v for v in vertices if v not in state.values]
         if missing:
-            raise InvalidInputError(f"unknown vertices: {missing}")
+            raise NotFoundError(f"unknown vertices: {missing}")
 
     @staticmethod
     def shortest_unweighted_path(state: GraphState[Any], source: str, target: str) -> list[str]:
