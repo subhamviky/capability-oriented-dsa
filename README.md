@@ -22,7 +22,7 @@ configuration, and one governed entry point.
 
 <!-- e2a-docs-link -->
 
-**Related documentation:** services built with the E2A family use these algorithms. [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Build a service (AI-DLC, P0, G2C, A2C)](https://subhamviky.github.io/e2a-docs/build/)
+**Related documentation:** services built with the E2A family use these algorithms. [Enterprise-to-Agentic (E2A) Framework: Guides and API Reference](https://subhamviky.github.io/e2a-docs/) · [Build a service (AI-DLC, P0, G2C, A2C)](https://subhamviky.github.io/e2a-docs/build/)
 
 <!-- /e2a-docs-link -->
 
