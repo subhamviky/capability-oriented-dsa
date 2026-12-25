@@ -29,7 +29,7 @@ from itertools import pairwise, starmap
 from types import MappingProxyType
 from typing import Any, ClassVar, Generic, Protocol, TypeVar, cast, runtime_checkable
 
-__version__ = '0.3.0'
+__version__ = '0.3.1'
 
 
 # ============================================================================
@@ -262,7 +262,7 @@ DSA_CONFIG: dict[str, ConfigKey] = {
             "result",
             _to_str,
             "Mutation",
-            "lookups and deletes",
+            "lookups, deletes, PATH, TRAVERSAL",
             "'result' returns NOT_FOUND; 'raise' treats a missing key as a failure.",
             choices={"result", "raise"},
         ),
@@ -298,7 +298,7 @@ DSA_CONFIG: dict[str, ConfigKey] = {
             _to_int,
             "Traversal",
             "TRAVERSAL, autocomplete",
-            "Stop after emitting this many results; -1 means unbounded.",
+            "Return at most this many results and flag the result truncated; -1 means unbounded.",
         ),
         _ck(
             "maximum_paths",
@@ -306,7 +306,8 @@ DSA_CONFIG: dict[str, ConfigKey] = {
             _to_int,
             "Path",
             "PATH ALL_SIMPLE_PATHS",
-            "Upper bound on enumerated paths; enumeration is exponential in the worst case.",
+            "Return at most this many paths and flag the result truncated; "
+            "enumeration is exponential in the worst case.",
         ),
         _ck(
             "capacity",
@@ -588,7 +589,7 @@ IdempotencyScope = tuple[str | None, str]
 
 @dataclass(frozen=True, slots=True)
 class IdempotencyRecord:
-    """What a first successful call left behind."""
+    """What a first call that succeeded, or found nothing, left behind."""
 
     fingerprint: str
     #: Held so a repeat is only honoured against the very same state object.
@@ -1775,7 +1776,7 @@ class TraversalAlgorithms:
         governed TraversalService enforces that.
         """
         if not adapter.contains(start):
-            raise InvalidInputError(f"unknown start node: {start}")
+            raise NotFoundError(f"unknown start node: {start}")
         m = metrics or MetricsState()
         result: list[K] = []
         queue: deque[tuple[K, int]] = deque([(start, 0)])
@@ -1808,29 +1809,39 @@ class TraversalAlgorithms:
         maximum_results: int = -1,
         metrics: MetricsState | None = None,
     ) -> list[K]:
-        """Iterative pre-order depth-first walk; neighbours visited in adapter order."""
+        """Iterative pre-order depth-first walk; neighbours visited in adapter order.
+
+        With ``maximum_depth`` a node first met on a long path is expanded again, but not
+        output again, when a shorter path reaches it; its neighbours may be within the
+        limit only that way.
+        """
         if not adapter.contains(start):
-            raise InvalidInputError(f"unknown start node: {start}")
+            raise NotFoundError(f"unknown start node: {start}")
         m = metrics or MetricsState()
         result: list[K] = []
         stack: list[tuple[K, int]] = [(start, 0)]
-        visited: set[K] = set()
+        expanded: dict[K, int] = {}  # visited nodes, with the smallest depth of expansion
+
+        def settled(node: K, depth: int) -> bool:
+            return node in expanded and (maximum_depth < 0 or expanded[node] <= depth)
+
         while stack:
             node, depth = stack.pop()
             m.stack_operations += 1
-            if track_visited and node in visited:
+            if track_visited and settled(node, depth):
                 continue
+            if node not in expanded:
+                result.append(node)
+                m.nodes_visited += 1
+                if 0 <= maximum_results <= len(result):
+                    break
             if track_visited:
-                visited.add(node)
-            result.append(node)
-            m.nodes_visited += 1
-            if 0 <= maximum_results <= len(result):
-                break
+                expanded[node] = depth
             if 0 <= maximum_depth <= depth:
                 continue
             for neighbour in reversed(list(adapter.neighbours(node))):
                 m.edges_examined += 1
-                if not track_visited or neighbour not in visited:
+                if not track_visited or not settled(neighbour, depth + 1):
                     stack.append((neighbour, depth + 1))
                     m.stack_operations += 1
         return result
@@ -2437,7 +2448,7 @@ class GraphAlgorithms:
     def _require_vertices(state: GraphState[Any], *vertices: str) -> None:
         missing = [v for v in vertices if v not in state.values]
         if missing:
-            raise InvalidInputError(f"unknown vertices: {missing}")
+            raise NotFoundError(f"unknown vertices: {missing}")
 
     @staticmethod
     def shortest_unweighted_path(state: GraphState[Any], source: str, target: str) -> list[str]:
@@ -2600,15 +2611,17 @@ class HeapAlgorithms:
 
     @staticmethod
     def push(state: HeapState[Any], value: Any) -> None:
+        """Insert ``value``. Every comparison comes before the first write, so one that
+        raises leaves the heap unchanged."""
         values = state.values
-        values.append(value)
-        child = len(values) - 1
-        while child > 0:
-            parent = (child - 1) // 2
-            if not HeapAlgorithms._before(values[child], values[parent], state.max_heap):
+        path = [len(values)]
+        while path[-1] > 0:
+            parent = (path[-1] - 1) // 2
+            if not HeapAlgorithms._before(value, values[parent], state.max_heap):
                 break
-            values[child], values[parent] = values[parent], values[child]
-            child = parent
+            path.append(parent)
+        values.append(value)
+        HeapAlgorithms._shift(values, path, value)
 
     @staticmethod
     def peek(state: HeapState[Any]) -> Any:
@@ -2618,36 +2631,46 @@ class HeapAlgorithms:
 
     @staticmethod
     def pop(state: HeapState[Any]) -> Any:
-        """Remove and return the top element."""
+        """Remove and return the top element; like ``push``, all comparisons come first."""
         values = state.values
         if not values:
             raise InvalidInputError("heap is empty")
-        top = values[0]
-        last = values.pop()
+        top, last = values[0], values[-1]
+        path = HeapAlgorithms._path_down(values, 0, len(values) - 1, last, state.max_heap)
+        values.pop()
         if values:
-            values[0] = last
-            HeapAlgorithms._sift_down(values, 0, state.max_heap)
+            HeapAlgorithms._shift(values, path, last)
         return top
 
     @staticmethod
-    def _sift_down(values: list[Any], index: int, max_heap: bool) -> None:
-        size = len(values)
+    def _path_down(values: list[Any], index: int, size: int, item: Any, max_heap: bool) -> list[int]:
+        """Indices ``item`` passes when it sinks from ``index`` within the first ``size``
+        values, its final position last. Reads only."""
+        path = [index]
         while True:
-            best = index
-            for child in (2 * index + 1, 2 * index + 2):
-                if child < size and HeapAlgorithms._before(values[child], values[best], max_heap):
-                    best = child
-            if best == index:
-                return
-            values[index], values[best] = values[best], values[index]
-            index = best
+            best, best_value = path[-1], item
+            for child in (2 * path[-1] + 1, 2 * path[-1] + 2):
+                if child < size and HeapAlgorithms._before(values[child], best_value, max_heap):
+                    best, best_value = child, values[child]
+            if best == path[-1]:
+                return path
+            path.append(best)
+
+    @staticmethod
+    def _shift(values: list[Any], path: list[int], item: Any) -> None:
+        """Move each value on ``path`` one step back and put ``item`` at its end."""
+        for position, following in pairwise(path):
+            values[position] = values[following]
+        values[path[-1]] = item
 
     @staticmethod
     def heapify(values: Sequence[Any], *, max_heap: bool = False) -> HeapState[Any]:
         """Build a heap bottom-up in O(n)."""
         state: HeapState[Any] = HeapState(list(values), max_heap)
         for index in range(len(state.values) // 2 - 1, -1, -1):
-            HeapAlgorithms._sift_down(state.values, index, max_heap)
+            item = state.values[index]
+            path = HeapAlgorithms._path_down(state.values, index, len(state.values), item, max_heap)
+            HeapAlgorithms._shift(state.values, path, item)
         return state
 
     @staticmethod
@@ -2735,8 +2758,12 @@ class UnionFindAlgorithms:
 
     @staticmethod
     def add_all(state: UnionFindState, elements: Any) -> int:
-        """Add every element as its own set; returns how many were new (v0.3, S-4)."""
-        return sum(1 for e in elements if UnionFindAlgorithms.make_set(state, e))
+        """Add every element as its own set; returns how many were new (v0.3, S-4).
+        All elements are read and hashed before the first write."""
+        new = dict.fromkeys(e for e in elements if e not in state.parent)
+        for e in new:
+            UnionFindAlgorithms.make_set(state, e)
+        return len(new)
 
     @staticmethod
     def group_by_keys(
@@ -2744,21 +2771,24 @@ class UnionFindAlgorithms:
     ) -> list[list[Any]]:
         """Connect elements that share ANY key (keys(e) returns several), in O(n * k) with a
         key index instead of comparing every pair; return the groups, each in input order,
-        ordered by their first element (v0.3, S-4)."""
-        ident = element_id or (lambda e: e)
+        ordered by their first element (v0.3, S-4). ``keys`` and ``element_id`` run, and their
+        results are hashed, before the first write."""
         items = list(elements)
+        ids = items if element_id is None else [element_id(e) for e in items]
         first_with: dict[Any, Any] = {}
-        for e in items:
-            eid = ident(e)
-            UnionFindAlgorithms.make_set(state, eid)
+        links: list[tuple[Any, Any]] = []
+        for e, eid in zip(items, ids, strict=True):
             for key in keys(e):
                 if key in first_with:
-                    UnionFindAlgorithms.union(state, first_with[key], eid)
+                    links.append((first_with[key], eid))
                 else:
                     first_with[key] = eid
+        UnionFindAlgorithms.add_all(state, ids)  # hashes every id before it writes
+        for left, right in links:
+            UnionFindAlgorithms.union(state, left, right)
         groups: dict[Any, list[Any]] = {}
-        for e in items:
-            groups.setdefault(UnionFindAlgorithms.find(state, ident(e)), []).append(e)
+        for e, eid in zip(items, ids, strict=True):
+            groups.setdefault(UnionFindAlgorithms.find(state, eid), []).append(e)
         return list(groups.values())
 
 
@@ -2970,11 +3000,17 @@ class DynamicProgrammingAlgorithms:
 
 
 def scaled_integers(values: Sequence[Any], scale: int | None) -> list[int]:
-    """Integers from ints, or from Decimals with a declared scale (v0.3, S-5). A value with
-    more fraction digits than the scale is refused, never rounded."""
+    """Integers from ints and whole Decimals, or from amounts with a declared scale (v0.3, S-5).
+    Without a scale any other type is refused, floats included; with one, a value with more
+    fraction digits than the scale is refused. Nothing is ever rounded."""
     if scale is None:
-        if any(isinstance(v, Decimal) and v != v.to_integral_value() for v in values):
-            raise InvalidInputError("Decimal values need a scale (for example scale=2 for money)")
+        for v in values:
+            whole = isinstance(v, Decimal) and v.is_finite() and v == v.to_integral_value()
+            if not (isinstance(v, int) or whole):
+                raise InvalidInputError(
+                    f"{v!r} is not an int or a whole Decimal; other amounts need a scale "
+                    "(for example scale=2 for money)"
+                )
         return [int(v) for v in values]
     if scale < 0:
         raise InvalidInputError("scale must be >= 0")
@@ -3284,6 +3320,7 @@ class BaseDSACapability:
         )
         started = MetricsUtility.start_timer()
         snapshot: Any = None
+        plan: _IdempotencyPlan | None = None
         try:
             spec = self.__resolve_operation(context)
             context.metadata["algorithm"] = {
@@ -3311,18 +3348,16 @@ class BaseDSACapability:
             if spec.descriptor.returns_internal_reference and self._setting(context, "copy_on_read", kwargs):
                 data = CopyUtility.snapshot(data)
             result = self._build_success_result(context, data, **kwargs)
-            if plan is not None:
-                plan.store.put(
-                    plan.scope,
-                    IdempotencyRecord(plan.fingerprint, context.state, result),
-                    max_entries=plan.max_entries,
-                )
+            self.__record(context, plan, result)
             return result
         except Exception as exc:
             if snapshot is not None:
                 CopyUtility.restore(context.state, snapshot)
                 context.warn("ROLLED_BACK", "state restored to its pre-operation snapshot")
-            return self._build_failure_result(context, exc, **kwargs)
+            result = self._build_failure_result(context, exc, **kwargs)
+            if result.status is Status.NOT_FOUND:
+                self.__record(context, plan, result)
+            return result
         finally:
             MetricsUtility.stop_timer(context.metrics, started)
 
@@ -3377,6 +3412,23 @@ class BaseDSACapability:
             return resolve_config(key, context.config, kwargs)
         except ConfigurationError:
             return resolve_config(key)
+
+    def _bounded(
+        self,
+        context: DSAExecutionContext,
+        kwargs: Mapping[str, Any],
+        key: str,
+        fetch: Callable[[int], list[Any]],
+    ) -> list[Any]:
+        """At most ``key`` results of ``fetch(limit)``. One more is asked for, so the result is
+        marked truncated exactly when something was left out."""
+        limit: int = self._setting(context, key, kwargs)
+        results = fetch(limit + 1 if limit >= 0 else limit)
+        if 0 <= limit < len(results):
+            del results[limit:]
+            context.metadata["truncated"] = True
+            context.warn("TRUNCATED", f"stopped at {key}={limit}; more results exist")
+        return results
 
     def _metrics(self, context: DSAExecutionContext, kwargs: Mapping[str, Any]) -> MetricsState | None:
         """The context metrics, or None (kernel uses a throwaway) when tracking is off."""
@@ -3464,6 +3516,17 @@ class BaseDSACapability:
         return _IdempotencyPlan(
             store, (context.tenant_id, context.idempotency_key), "|".join(parts), max_entries
         )
+
+    @staticmethod
+    def __record(
+        context: DSAExecutionContext, plan: _IdempotencyPlan | None, result: OperationResult[Any]
+    ) -> None:
+        if plan is not None:
+            plan.store.put(
+                plan.scope,
+                IdempotencyRecord(plan.fingerprint, context.state, result),
+                max_entries=plan.max_entries,
+            )
 
     @staticmethod
     def __replay(
@@ -3601,8 +3664,11 @@ class SearchService(BaseDSACapability):
         requires=("prefix",),
     )
     def _trie_prefix(self, context: DSAExecutionContext, args: Mapping[str, Any]) -> list[str]:
-        words = TrieAlgorithms.autocomplete(
-            context.state, args["prefix"], self._setting(context, "maximum_results", args)
+        words = self._bounded(
+            context,
+            args,
+            "maximum_results",
+            lambda limit: TrieAlgorithms.autocomplete(context.state, args["prefix"], limit),
         )
         context.found = bool(words)
         return words
@@ -3703,14 +3769,22 @@ class TraversalService(BaseDSACapability):
         if start is None:
             context.found = False
             return []
-        return kernel(
-            adapter,
-            start,
-            track_visited=track,
-            maximum_depth=depth,
-            maximum_results=limit,
-            metrics=self._metrics(context, args),
+        nodes = self._bounded(
+            context,
+            args,
+            "maximum_results",
+            lambda bound: kernel(
+                adapter,
+                start,
+                track_visited=track,
+                maximum_depth=depth,
+                maximum_results=bound,
+                metrics=self._metrics(context, args),
+            ),
         )
+        if not nodes:
+            context.found = False
+        return nodes
 
     @operation(describe("BFS", capability, {"TREE", "GRAPH"}, "O(V+E)", "O(V)"))
     def _bfs(self, context: DSAExecutionContext, args: Mapping[str, Any]) -> list[Any]:
@@ -3779,12 +3853,14 @@ class PathService(BaseDSACapability):
         requires=ENDPOINTS,
     )
     def _all_simple_paths(self, context: DSAExecutionContext, args: Mapping[str, Any]) -> list[list[str]]:
-        bound = self._setting(context, "maximum_paths", args)
-        paths = GraphAlgorithms.all_simple_paths(
-            context.state, args["source"], args["target"], maximum_paths=bound
+        paths = self._bounded(
+            context,
+            args,
+            "maximum_paths",
+            lambda limit: GraphAlgorithms.all_simple_paths(
+                context.state, args["source"], args["target"], maximum_paths=limit
+            ),
         )
-        if 0 <= bound <= len(paths):
-            context.warn("TRUNCATED", f"stopped after maximum_paths={bound}")
         context.found = bool(paths)
         return paths
 
@@ -4360,7 +4436,9 @@ class OptimizationService(BaseDSACapability):
             "SEQUENCE",
             "O(2^n) worst case, pruned by sum bounds",
             "O(n^2)",
-            preconditions=("values and target non-negative; Decimal values need `scale`",),
+            preconditions=(
+                "values and target non-negative ints or whole Decimals; other amounts need `scale`",
+            ),
             postconditions=(
                 "indices of the smallest subset (ties: lowest indices) adding up exactly to `target`, "
                 "each element used at most once; NOT_FOUND when none exists; complete=False when "

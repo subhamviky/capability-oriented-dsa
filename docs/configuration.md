@@ -21,12 +21,12 @@ Register extension keys with `register_config_key(ConfigKey(...))`; re-registeri
 | `copy_on_read` | `DSA_COPY_ON_READ` | `True` | — | — | operations returning internal references | Deep-copy nodes/values that alias internal state before returning them. |
 | `rollback_on_failure` | `DSA_ROLLBACK_ON_FAILURE` | `True` | — | — | MUTATION | Restore the pre-operation state when a non-atomic mutation fails. |
 | `duplicate_policy` | `DSA_DUPLICATE_POLICY` | `'reject'` | `ignore`, `reject`, `replace` | — | MUTATION insert/add operations | 'reject' raises DuplicateKeyError; 'ignore' leaves state unchanged; 'replace' overwrites the stored value. |
-| `missing_key_policy` | `DSA_MISSING_KEY_POLICY` | `'result'` | `raise`, `result` | — | lookups and deletes | 'result' returns NOT_FOUND; 'raise' treats a missing key as a failure. |
+| `missing_key_policy` | `DSA_MISSING_KEY_POLICY` | `'result'` | `raise`, `result` | — | lookups, deletes, PATH, TRAVERSAL | 'result' returns NOT_FOUND; 'raise' treats a missing key as a failure. |
 | `track_visited` | `DSA_TRACK_VISITED` | `True` | — | TreeTraversal: `False`; GraphTraversal: `True` | TRAVERSAL | Skip already-visited nodes. Disabling it on a graph requires maximum_depth >= 0. |
 | `neighbour_order` | `DSA_NEIGHBOUR_ORDER` | `'natural'` | `natural`, `reversed`, `sorted` | — | TRAVERSAL | Order in which neighbours are expanded. |
 | `maximum_depth` | `DSA_MAXIMUM_DEPTH` | `-1` | — | — | TRAVERSAL | Stop expanding below this depth; -1 means unbounded. |
-| `maximum_results` | `DSA_MAXIMUM_RESULTS` | `-1` | — | — | TRAVERSAL, autocomplete | Stop after emitting this many results; -1 means unbounded. |
-| `maximum_paths` | `DSA_MAXIMUM_PATHS` | `1000` | — | — | PATH ALL_SIMPLE_PATHS | Upper bound on enumerated paths; enumeration is exponential in the worst case. |
+| `maximum_results` | `DSA_MAXIMUM_RESULTS` | `-1` | — | — | TRAVERSAL, autocomplete | Return at most this many results and flag the result truncated; -1 means unbounded. |
+| `maximum_paths` | `DSA_MAXIMUM_PATHS` | `1000` | — | — | PATH ALL_SIMPLE_PATHS | Return at most this many paths and flag the result truncated; enumeration is exponential in the worst case. |
 | `capacity` | `DSA_CAPACITY` | `-1` | — | — | STACK/QUEUE MUTATION | Fallback bound applied when the container state's own capacity is -1. |
 | `stable_sort_required` | `DSA_STABLE_SORT_REQUIRED` | `False` | — | — | ORDERING | Reject sort algorithms whose descriptor is not stable. |
 | `dijkstra_negative_weight_policy` | `DSA_DIJKSTRA_NEGATIVE_WEIGHT_POLICY` | `'eager'` | `assume_non_negative`, `eager`, `lazy` | — | PATH DIJKSTRA | 'eager' scans all edges first; 'lazy' checks inspected edges and disables early exit; 'assume_non_negative' skips checks. |

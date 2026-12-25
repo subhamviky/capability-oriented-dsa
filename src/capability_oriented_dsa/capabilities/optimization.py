@@ -96,7 +96,9 @@ class OptimizationService(BaseDSACapability):
             "SEQUENCE",
             "O(2^n) worst case, pruned by sum bounds",
             "O(n^2)",
-            preconditions=("values and target non-negative; Decimal values need `scale`",),
+            preconditions=(
+                "values and target non-negative ints or whole Decimals; other amounts need `scale`",
+            ),
             postconditions=(
                 "indices of the smallest subset (ties: lowest indices) adding up exactly to `target`, "
                 "each element used at most once; NOT_FOUND when none exists; complete=False when "

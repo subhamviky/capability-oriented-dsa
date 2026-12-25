@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from itertools import pairwise
 from typing import Any
 
 from ..core.errors import AlgorithmPreconditionError, InvalidInputError
@@ -17,15 +18,17 @@ class HeapAlgorithms:
 
     @staticmethod
     def push(state: HeapState[Any], value: Any) -> None:
+        """Insert ``value``. Every comparison comes before the first write, so one that
+        raises leaves the heap unchanged."""
         values = state.values
-        values.append(value)
-        child = len(values) - 1
-        while child > 0:
-            parent = (child - 1) // 2
-            if not HeapAlgorithms._before(values[child], values[parent], state.max_heap):
+        path = [len(values)]
+        while path[-1] > 0:
+            parent = (path[-1] - 1) // 2
+            if not HeapAlgorithms._before(value, values[parent], state.max_heap):
                 break
-            values[child], values[parent] = values[parent], values[child]
-            child = parent
+            path.append(parent)
+        values.append(value)
+        HeapAlgorithms._shift(values, path, value)
 
     @staticmethod
     def peek(state: HeapState[Any]) -> Any:
@@ -35,36 +38,46 @@ class HeapAlgorithms:
 
     @staticmethod
     def pop(state: HeapState[Any]) -> Any:
-        """Remove and return the top element."""
+        """Remove and return the top element; like ``push``, all comparisons come first."""
         values = state.values
         if not values:
             raise InvalidInputError("heap is empty")
-        top = values[0]
-        last = values.pop()
+        top, last = values[0], values[-1]
+        path = HeapAlgorithms._path_down(values, 0, len(values) - 1, last, state.max_heap)
+        values.pop()
         if values:
-            values[0] = last
-            HeapAlgorithms._sift_down(values, 0, state.max_heap)
+            HeapAlgorithms._shift(values, path, last)
         return top
 
     @staticmethod
-    def _sift_down(values: list[Any], index: int, max_heap: bool) -> None:
-        size = len(values)
+    def _path_down(values: list[Any], index: int, size: int, item: Any, max_heap: bool) -> list[int]:
+        """Indices ``item`` passes when it sinks from ``index`` within the first ``size``
+        values, its final position last. Reads only."""
+        path = [index]
         while True:
-            best = index
-            for child in (2 * index + 1, 2 * index + 2):
-                if child < size and HeapAlgorithms._before(values[child], values[best], max_heap):
-                    best = child
-            if best == index:
-                return
-            values[index], values[best] = values[best], values[index]
-            index = best
+            best, best_value = path[-1], item
+            for child in (2 * path[-1] + 1, 2 * path[-1] + 2):
+                if child < size and HeapAlgorithms._before(values[child], best_value, max_heap):
+                    best, best_value = child, values[child]
+            if best == path[-1]:
+                return path
+            path.append(best)
+
+    @staticmethod
+    def _shift(values: list[Any], path: list[int], item: Any) -> None:
+        """Move each value on ``path`` one step back and put ``item`` at its end."""
+        for position, following in pairwise(path):
+            values[position] = values[following]
+        values[path[-1]] = item
 
     @staticmethod
     def heapify(values: Sequence[Any], *, max_heap: bool = False) -> HeapState[Any]:
         """Build a heap bottom-up in O(n)."""
         state: HeapState[Any] = HeapState(list(values), max_heap)
         for index in range(len(state.values) // 2 - 1, -1, -1):
-            HeapAlgorithms._sift_down(state.values, index, max_heap)
+            item = state.values[index]
+            path = HeapAlgorithms._path_down(state.values, index, len(state.values), item, max_heap)
+            HeapAlgorithms._shift(state.values, path, item)
         return state
 
     @staticmethod

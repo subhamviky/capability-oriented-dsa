@@ -48,6 +48,7 @@ from ..core.results import (
     MetricsUtility,
     OperationResult,
     ResultBuilder,
+    Status,
     propagation_metadata,
 )
 from ..core.utilities import CopyUtility
@@ -134,6 +135,7 @@ class BaseDSACapability:
         )
         started = MetricsUtility.start_timer()
         snapshot: Any = None
+        plan: _IdempotencyPlan | None = None
         try:
             spec = self.__resolve_operation(context)
             context.metadata["algorithm"] = {
@@ -161,18 +163,16 @@ class BaseDSACapability:
             if spec.descriptor.returns_internal_reference and self._setting(context, "copy_on_read", kwargs):
                 data = CopyUtility.snapshot(data)
             result = self._build_success_result(context, data, **kwargs)
-            if plan is not None:
-                plan.store.put(
-                    plan.scope,
-                    IdempotencyRecord(plan.fingerprint, context.state, result),
-                    max_entries=plan.max_entries,
-                )
+            self.__record(context, plan, result)
             return result
         except Exception as exc:
             if snapshot is not None:
                 CopyUtility.restore(context.state, snapshot)
                 context.warn("ROLLED_BACK", "state restored to its pre-operation snapshot")
-            return self._build_failure_result(context, exc, **kwargs)
+            result = self._build_failure_result(context, exc, **kwargs)
+            if result.status is Status.NOT_FOUND:
+                self.__record(context, plan, result)
+            return result
         finally:
             MetricsUtility.stop_timer(context.metrics, started)
 
@@ -227,6 +227,23 @@ class BaseDSACapability:
             return resolve_config(key, context.config, kwargs)
         except ConfigurationError:
             return resolve_config(key)
+
+    def _bounded(
+        self,
+        context: DSAExecutionContext,
+        kwargs: Mapping[str, Any],
+        key: str,
+        fetch: Callable[[int], list[Any]],
+    ) -> list[Any]:
+        """At most ``key`` results of ``fetch(limit)``. One more is asked for, so the result is
+        marked truncated exactly when something was left out."""
+        limit: int = self._setting(context, key, kwargs)
+        results = fetch(limit + 1 if limit >= 0 else limit)
+        if 0 <= limit < len(results):
+            del results[limit:]
+            context.metadata["truncated"] = True
+            context.warn("TRUNCATED", f"stopped at {key}={limit}; more results exist")
+        return results
 
     def _metrics(self, context: DSAExecutionContext, kwargs: Mapping[str, Any]) -> MetricsState | None:
         """The context metrics, or None (kernel uses a throwaway) when tracking is off."""
@@ -314,6 +331,17 @@ class BaseDSACapability:
         return _IdempotencyPlan(
             store, (context.tenant_id, context.idempotency_key), "|".join(parts), max_entries
         )
+
+    @staticmethod
+    def __record(
+        context: DSAExecutionContext, plan: _IdempotencyPlan | None, result: OperationResult[Any]
+    ) -> None:
+        if plan is not None:
+            plan.store.put(
+                plan.scope,
+                IdempotencyRecord(plan.fingerprint, context.state, result),
+                max_entries=plan.max_entries,
+            )
 
     @staticmethod
     def __replay(

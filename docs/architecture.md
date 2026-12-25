@@ -176,7 +176,7 @@ as the E2A base classes:
 |---|---|
 | `correlation_id` | Passed through unchanged to `result.metadata["propagation"]`, on success and failure alike, so a call can be tied to the larger request it belongs to. |
 | `tenant_id` | Passed through like `correlation_id`, and used to namespace idempotency keys. It **isolates no data**: each call receives its own state object, so enforcement belongs to the layer that owns the data. |
-| `idempotency_key` | For mutating operations only: the first successful call is applied and recorded, and a repeat with the same key and arguments returns the recorded result without touching the state (`metadata["replayed"] is True`, message `IDEMPOTENT_REPLAY`). On a read-only operation the key is only echoed. |
+| `idempotency_key` | For mutating operations only: the first call that succeeds or ends in `NOT_FOUND` is recorded, and a repeat with the same key and arguments returns the recorded result without touching the state (`metadata["replayed"] is True`, message `IDEMPOTENT_REPLAY`). On a read-only operation the key is only echoed. |
 
 Rules worth knowing:
 
