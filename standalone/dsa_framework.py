@@ -23,13 +23,13 @@ import uuid
 from collections import Counter, OrderedDict, deque
 from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from decimal import Decimal
+from decimal import Context, Decimal, MAX_PREC
 from enum import Enum
 from itertools import pairwise, starmap
 from types import MappingProxyType
 from typing import Any, ClassVar, Generic, Protocol, TypeVar, cast, runtime_checkable
 
-__version__ = '0.3.1'
+__version__ = '0.3.2'
 
 
 # ============================================================================
@@ -2737,7 +2737,11 @@ class UnionFindAlgorithms:
 
     @staticmethod
     def union(state: UnionFindState, left: Any, right: Any) -> bool:
-        """Merge two sets. Returns False if they were already one set."""
+        """Merge two sets. Returns False if they were already one set.
+        Both elements are looked up before ``find`` shortens a path."""
+        for element in (left, right):
+            if element not in state.parent:
+                raise NotFoundError(f"unknown element: {element!r}")
         a = UnionFindAlgorithms.find(state, left)
         b = UnionFindAlgorithms.find(state, right)
         if a == b:
@@ -2999,10 +3003,15 @@ class DynamicProgrammingAlgorithms:
         return previous[-1]
 
 
+# Moves a decimal point without the 28 digits of the default context, or those the caller has set.
+# The exponent keeps its usual limit: 1E+2000000 raises Overflow instead of filling the memory.
+_EXACT = Context(prec=MAX_PREC, Emax=999_999, Emin=-999_999)
+
+
 def scaled_integers(values: Sequence[Any], scale: int | None) -> list[int]:
     """Integers from ints and whole Decimals, or from amounts with a declared scale (v0.3, S-5).
     Without a scale any other type is refused, floats included; with one, a value with more
-    fraction digits than the scale is refused. Nothing is ever rounded."""
+    fraction digits than the scale is refused. Nothing is ever rounded, however long the value."""
     if scale is None:
         for v in values:
             whole = isinstance(v, Decimal) and v.is_finite() and v == v.to_integral_value()
@@ -3014,14 +3023,18 @@ def scaled_integers(values: Sequence[Any], scale: int | None) -> list[int]:
         return [int(v) for v in values]
     if scale < 0:
         raise InvalidInputError("scale must be >= 0")
-    factor = Decimal(10) ** scale
     out = []
     for v in values:
-        d = Decimal(str(v)) * factor
+        d = _EXACT.scaleb(Decimal(str(v)), scale)
         if d != d.to_integral_value():
             raise InvalidInputError(f"{v} has more than {scale} fraction digits")
         out.append(int(d))
     return out
+
+
+def scaled_amount(total: int, scale: int) -> Decimal:
+    """The amount behind a scaled integer, the way back from ``scaled_integers``; exact as well."""
+    return _EXACT.scaleb(Decimal(total), -scale)
 
 
 class SubsetSum:
@@ -4427,7 +4440,7 @@ class OptimizationService(BaseDSACapability):
         best = DynamicProgrammingAlgorithms.knapsack_01(
             list(zip(weights, values, strict=True)), capacity, max_cells=self._cells(context, args)
         )
-        return Decimal(best).scaleb(-scale)
+        return scaled_amount(best, scale)
 
     @operation(
         describe(

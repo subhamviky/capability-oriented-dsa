@@ -7,7 +7,7 @@ table would exceed it, so a caller cannot ask for an unbounded allocation.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from decimal import Decimal
+from decimal import MAX_PREC, Context, Decimal
 from typing import Any
 
 from ..core.errors import InvalidInputError
@@ -98,10 +98,15 @@ class DynamicProgrammingAlgorithms:
         return previous[-1]
 
 
+# Moves a decimal point without the 28 digits of the default context, or those the caller has set.
+# The exponent keeps its usual limit: 1E+2000000 raises Overflow instead of filling the memory.
+_EXACT = Context(prec=MAX_PREC, Emax=999_999, Emin=-999_999)
+
+
 def scaled_integers(values: Sequence[Any], scale: int | None) -> list[int]:
     """Integers from ints and whole Decimals, or from amounts with a declared scale (v0.3, S-5).
     Without a scale any other type is refused, floats included; with one, a value with more
-    fraction digits than the scale is refused. Nothing is ever rounded."""
+    fraction digits than the scale is refused. Nothing is ever rounded, however long the value."""
     if scale is None:
         for v in values:
             whole = isinstance(v, Decimal) and v.is_finite() and v == v.to_integral_value()
@@ -113,14 +118,18 @@ def scaled_integers(values: Sequence[Any], scale: int | None) -> list[int]:
         return [int(v) for v in values]
     if scale < 0:
         raise InvalidInputError("scale must be >= 0")
-    factor = Decimal(10) ** scale
     out = []
     for v in values:
-        d = Decimal(str(v)) * factor
+        d = _EXACT.scaleb(Decimal(str(v)), scale)
         if d != d.to_integral_value():
             raise InvalidInputError(f"{v} has more than {scale} fraction digits")
         out.append(int(d))
     return out
+
+
+def scaled_amount(total: int, scale: int) -> Decimal:
+    """The amount behind a scaled integer, the way back from ``scaled_integers``; exact as well."""
+    return _EXACT.scaleb(Decimal(total), -scale)
 
 
 class SubsetSum:

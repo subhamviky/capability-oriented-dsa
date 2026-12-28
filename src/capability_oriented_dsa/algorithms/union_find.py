@@ -34,7 +34,11 @@ class UnionFindAlgorithms:
 
     @staticmethod
     def union(state: UnionFindState, left: Any, right: Any) -> bool:
-        """Merge two sets. Returns False if they were already one set."""
+        """Merge two sets. Returns False if they were already one set.
+        Both elements are looked up before ``find`` shortens a path."""
+        for element in (left, right):
+            if element not in state.parent:
+                raise NotFoundError(f"unknown element: {element!r}")
         a = UnionFindAlgorithms.find(state, left)
         b = UnionFindAlgorithms.find(state, right)
         if a == b:
