@@ -11,7 +11,7 @@ flowchart TB
     subgraph governed["Governed layer (optional)"]
         facade["DSAFacade.execute()"]
         registry["CapabilityRegistry<br/>(structure, capability, operation)"]
-        services["Capability services<br/>SEARCH · ORDERING · TRAVERSAL · PATH<br/>QUERY · MUTATION · VALIDATION"]
+        services["Capability services<br/>SEARCH · ORDERING · TRAVERSAL · PATH<br/>QUERY · MUTATION · VALIDATION<br/>OPTIMIZATION · ENUMERATION"]
         base["BaseDSACapability<br/>lifecycle template"]
     end
     subgraph direct["Direct layer"]
@@ -44,7 +44,7 @@ flowchart TB
 | `structures/` | state dataclasses, `NavigableAdapter` port and adapters, repositories | `core` |
 | `validation/` | iterative invariant validators | `core`, `structures` |
 | `algorithms/` | stateless kernels | `core`, `structures`, `validation` |
-| `capabilities/` | `BaseDSACapability` and the seven services | everything above |
+| `capabilities/` | `BaseDSACapability` and the nine services | everything above |
 | `facade.py` | `CapabilityRegistry`, default wiring, `DSAFacade` | everything above |
 
 ## Two ways to use it
@@ -162,7 +162,9 @@ sequenceDiagram
 | Referenced key missing (`NotFoundError`) | `NOT_FOUND` with `missing_key_policy="result"` (default) | `False` | only with `missing_key_policy="raise"` |
 | Any other failure | `FAILURE` with `ErrorDetail.code` | `None` | yes, unless `validation_mode="result"` |
 
-Error codes: `INVALID_INPUT`, `NOT_FOUND`, `DUPLICATE_KEY`, `INVARIANT_VIOLATION`,
+`result.complete` is `False` when a bound (`maximum_paths`, `maximum_results`, `enumeration_limit`, `max_nodes`) cut the work short; the status does not change for it.
+
+Error codes: `INVALID_INPUT`, `NOT_FOUND`, `DUPLICATE_KEY`, `IDEMPOTENCY_CONFLICT`, `INVARIANT_VIOLATION`,
 `UNSUPPORTED_OPERATION`, `CAPACITY_EXCEEDED`, `PRECONDITION_FAILED`,
 `INVALID_CONFIGURATION`, `EXECUTION_FAILED` (non-framework exception).
 

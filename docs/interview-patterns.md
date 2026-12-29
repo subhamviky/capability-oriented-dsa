@@ -174,7 +174,6 @@ but there is no governed operation. Anything not listed is in
 | Number of islands | components of a grid | build `GraphState` or union neighbours, then count | Composed |
 | Word ladder | BFS on an implicit graph | build the graph, `SHORTEST_UNWEIGHTED` | Composed |
 | Minimum spanning tree (Kruskal) | sort edges, union-find | `ORDERING`, then `UNION` per edge | Composed |
-| Accounts merge | union-find on shared keys | `UNION` per shared key, then group by `FIND` | Composed |
 
 ### Heaps
 
