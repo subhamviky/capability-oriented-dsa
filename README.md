@@ -116,7 +116,7 @@ discipline sits around it instead of inside it.
 
 ## What is in the box
 
-100 governed operations. *Core* structures and algorithm families come first; *derived* approaches reuse them and add no new structure (see [docs/interview-patterns.md](docs/interview-patterns.md)).
+103 governed operations. *Core* structures and algorithm families come first; *derived* approaches reuse them and add no new structure (see [docs/interview-patterns.md](docs/interview-patterns.md)).
 
 | Structure | Governed capabilities |
 |---|---|
@@ -128,9 +128,9 @@ discipline sits around it instead of inside it.
 | Trie | contains · prefix autocomplete · insert / delete |
 | Graph | BFS / DFS · BFS shortest path · Dijkstra (eager, lazy or trusted negative-weight policy) · bounded all-simple-paths · cycle detection · topological sort · vertex/edge mutations |
 | Heap | push / pop / peek · top-k and k-way merge over a sequence |
-| Union-find | add / union · find / connected / component count |
+| Union-find | add / union · add-all / group by shared keys · find / connected / component count |
 | **Derived:** hashing, windows | duplicates, frequency, anagram groups, longest consecutive run, subarray-sum counts · sorted pair sum, longest unique window, shortest window, max area |
-| **Derived:** `OPTIMIZATION` | dynamic programming (house robber, LIS, coin change, 0/1 knapsack, LCS, edit distance) and greedy (merge intervals, max non-overlapping, jump game) |
+| **Derived:** `OPTIMIZATION` | dynamic programming (house robber, LIS, coin change, 0/1 knapsack, LCS, edit distance), exact subset sum by pruned search, and greedy (merge intervals, max non-overlapping, jump game) |
 | **Derived:** `ENUMERATION` | backtracking: subsets, permutations, combinations, combination sum, bounded and lazy |
 | All | `VALIDATION/VALIDATE`: iterative structural invariant checks |
 
@@ -151,7 +151,7 @@ pip install "git+https://github.com/subhamviky/capability-oriented-dsa"
 ```
 
 Or copy **`standalone/dsa_framework.py`**, a generated single-file edition with
-the same API that is also available at standalone/dsa_framework.py. Don't import both
+the same API. Don't import both
 editions in one process: their classes and config registries are distinct
 objects.
 
