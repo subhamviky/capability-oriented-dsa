@@ -20,6 +20,8 @@ configuration, and one governed entry point.
 > bridge, not a replacement for `collections`, `bisect`, `heapq` or a graph
 > library, and it makes no performance claims.
 
+**Try it in your browser:** [choose a business question and run the algorithm behind it](https://subhamviky.github.io/enterprise-agentic-showcase/capability-algorithms/). It runs a pinned copy of this library; nothing to install.
+
 <!-- e2a-docs-link -->
 
 **Related documentation:** services built with the E2A family use these algorithms. [Enterprise-to-Agentic (E2A) Framework: Guides and API Reference](https://subhamviky.github.io/e2a-docs/) · [Build a service (AI-DLC, P0, G2C, A2C)](https://subhamviky.github.io/e2a-docs/build/)
