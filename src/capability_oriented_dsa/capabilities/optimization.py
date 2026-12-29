@@ -8,10 +8,9 @@ locally best choice (greedy), and each descriptor says which.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from decimal import Decimal
 from typing import Any
 
-from ..algorithms.dynamic import DynamicProgrammingAlgorithms, SubsetSum, scaled_integers
+from ..algorithms.dynamic import DynamicProgrammingAlgorithms, SubsetSum, scaled_amount, scaled_integers
 from ..algorithms.greedy import GreedyAlgorithms
 from ..core.metadata import describe
 from ..core.results import DSAExecutionContext
@@ -87,7 +86,7 @@ class OptimizationService(BaseDSACapability):
         best = DynamicProgrammingAlgorithms.knapsack_01(
             list(zip(weights, values, strict=True)), capacity, max_cells=self._cells(context, args)
         )
-        return Decimal(best).scaleb(-scale)
+        return scaled_amount(best, scale)
 
     @operation(
         describe(

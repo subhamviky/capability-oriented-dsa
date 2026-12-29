@@ -6,6 +6,14 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-28
+
+### Fixed
+
+- `SUBSET_SUM` and `KNAPSACK_01` with a `scale` are exact for amounts of any length. Beyond 28 digits an amount was rounded silently, so a wrong subset could match and an amount with too many fraction digits was accepted. The precision of the caller's `decimal` context no longer matters (DSA-007).
+- `UNION` with an unknown right element leaves the state unchanged. It shortened the path of the left element before it failed; the sets were not affected.
+- `CITATION.cff` names the current version and the Apache-2.0 licence; it said 0.2.0 and MIT. A test keeps the version, in every file that states it, and the licence in step (DSA-008).
+
 ## [0.3.1] - 2026-12-24
 
 ### Fixed
