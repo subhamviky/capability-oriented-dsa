@@ -6,6 +6,10 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `AGENTS.md` and `CLAUDE.md` tell a coding agent or a new contributor where the truth lives, how code is written (the E2A coding standard) and what to run before finishing. No code change.
+
 ## [0.3.2] - 2026-12-28
 
 ### Fixed
