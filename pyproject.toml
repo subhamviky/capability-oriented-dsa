@@ -32,8 +32,8 @@ dev = [
   "pytest>=8",
   "pytest-cov>=5",
   "hypothesis>=6.100",
-  "ruff==0.17.6",          # pinned: formatter output must match CI; Dependabot bumps it
-  "mypy==2.4.1",
+  "ruff==0.17.8",          # pinned: formatter output must match CI; Dependabot bumps it
+  "mypy==2.5.0",
   "build>=1.2",
 ]
 
